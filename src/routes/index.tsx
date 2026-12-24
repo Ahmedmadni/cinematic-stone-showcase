@@ -75,7 +75,14 @@ export const Route = createFileRoute("/")({
       { property: "og:locale", content: "en_US" },
       { property: "og:locale:alternate", content: "ar_SA" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: "Al Somman Quarry & Crushing Plant | Al Ostool" },
+      {
+        name: "twitter:description",
+        content:
+          "A bilingual investment presentation of Al Somman quarry, its production lines, equipment and facilities. Current permit status remains subject to document verification.",
+      },
       { name: "twitter:image", content: officialMedia.hero[0].image },
+      { name: "twitter:image:alt", content: officialMedia.hero[0].en },
     ],
     links: [{ rel: "canonical", href: "/" }],
     scripts: [
