@@ -318,10 +318,15 @@ export function UploadedMediaManager() {
                       ))}
                     </select>
                   </label>
-                  <button disabled={busy || index === 0} onClick={() => move(item.id, index - 1)}>
+                  <button
+                    aria-label={`تحريك ${item.title_ar || "الملف"} لأعلى`}
+                    disabled={busy || index === 0}
+                    onClick={() => move(item.id, index - 1)}
+                  >
                     ↑<span className="sr-only">تحريك لأعلى</span>
                   </button>
                   <button
+                    aria-label={`تحريك ${item.title_ar || "الملف"} لأسفل`}
                     disabled={busy || index === sectionItems.length - 1}
                     onClick={() => move(item.id, index + 1)}
                   >
