@@ -48,6 +48,18 @@
   color:#efe2c9;padding:8px 11px;font-size:11px;
 }
 .somman-location-experience__privacy-toggle:hover {background:rgba(223,169,83,.16);}
+/* Expand touch hit testing without changing the visible button or layout. */
+@media (pointer: coarse) {
+  .somman-location-experience__privacy-toggle { position: relative; }
+  .somman-location-experience__privacy-toggle::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
 .somman-location-experience__map-frame,
 .somman-location-experience__scene {
   width:100%;min-height:clamp(390px,39vw,525px);
