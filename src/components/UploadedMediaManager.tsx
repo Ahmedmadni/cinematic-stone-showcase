@@ -42,9 +42,12 @@ export function UploadedMediaManager() {
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     let live = true;
+    setLoadState("loading");
     void fetchSiteMedia(true)
       .then((items) => {
         if (!live) return;
@@ -55,14 +58,15 @@ export function UploadedMediaManager() {
           next.some((item) => item.section === section.id),
         );
         if (firstPopulated) setActiveSection(firstPopulated.id);
+        setLoadState("ready");
       })
       .catch(() => {
-        if (live) setStatus("تعذّر تحميل سجلات الملفات.");
+        if (live) setLoadState("error");
       });
     return () => {
       live = false;
     };
-  }, [state.uploads]);
+  }, [state.uploads, retryCount]);
 
   const dirty = comparable(records) !== comparable(savedRecords);
   const groups = useMemo(
@@ -254,7 +258,26 @@ export function UploadedMediaManager() {
         onDragOver={(event) => event.preventDefault()}
         onDrop={() => dropOnSection(activeSection)}
       >
-        {!visibleItems.length && (
+        {loadState === "loading" && !records.length && (
+          <p className="media-organizer__empty" role="status">
+            جارٍ تحميل الملفات المرفوعة…
+          </p>
+        )}
+        {loadState === "error" && (
+          <div className="media-organizer__empty" role="alert">
+            <span>تعذّر تحميل سجلات الملفات.</span>{" "}
+            <button
+              type="button"
+              onClick={() => {
+                setLoadState("loading");
+                setRetryCount((count) => count + 1);
+              }}
+            >
+              إعادة المحاولة
+            </button>
+          </div>
+        )}
+        {loadState === "ready" && !visibleItems.length && (
           <p className="media-organizer__empty">
             {query
               ? "لا توجد نتائج مطابقة."
