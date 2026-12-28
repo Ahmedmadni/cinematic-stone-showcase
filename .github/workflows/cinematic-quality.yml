@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Repository hygiene
         shell: bash
         run: |
@@ -87,6 +89,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Set up Node.js 22
         uses: actions/setup-node@v7
         with:
@@ -100,11 +104,13 @@ jobs:
 
   browser-smoke:
     name: Chromium visual interaction smoke
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Set up Node.js 22
         uses: actions/setup-node@v7
         with:
@@ -118,7 +124,7 @@ jobs:
       - name: Install isolated browser QA runtime
         run: |
           npm install --prefix /tmp/somman-browser-qa --no-save --no-package-lock --ignore-scripts playwright@1.56.1
-          /tmp/somman-browser-qa/node_modules/.bin/playwright install chromium
+          /tmp/somman-browser-qa/node_modules/.bin/playwright install --with-deps chromium
       - name: Start development site on localhost
         run: |
           VITE_SUPABASE_URL=https://somman-browser-qa.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_browser_qa_only bun run dev -- --host 127.0.0.1 --port 4173 > /tmp/somman-qa-server.log 2>&1 &
@@ -150,7 +156,7 @@ jobs:
 
   cross-browser-release:
     name: ${{ matrix.engine }} cross-engine staging QA
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 18
     strategy:
       fail-fast: false
@@ -159,6 +165,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Set up Node.js 22
         uses: actions/setup-node@v7
         with:
