@@ -455,6 +455,9 @@ export function MediaStudio() {
             </label>
           </div>
           <p>{filtered.length} أصل — الأصول المرفقة محفوظة دائمًا ويمكن استعادتها.</p>
+          {filtered.length === 0 && (
+            <p role="status">لا توجد أصول مطابقة. عدّل عبارة البحث أو اختر «جميع الأصول» لعرض المكتبة.</p>
+          )}
           <div className="admin-grid">
             {filtered.map((asset) => (
               <button
