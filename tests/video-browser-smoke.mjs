@@ -193,6 +193,7 @@ try {
   await check("private admin uploads retain priority and failed uploads use verified fallback", async () => {
     const { context, page } = await fresh();
     let reads = 0;
+    const failedMedia = new Set();
     await page.unroute("**/rest/v1/site_media**");
     await page.route("**/rest/v1/site_media**", route => {
       if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: mediaCors(route), body: "" });
@@ -205,14 +206,27 @@ try {
       const { paths } = route.request().postDataJSON();
       return route.fulfill({ status: 200, contentType: "application/json", headers: mediaCors(route), body: JSON.stringify(paths.map(path => ({ path, signedURL: "/object/sign/site-media/" + path + "?token=qa", error: null }))) });
     });
+    await page.route("**/storage/v1/object/sign/site-media/**/broken.webm*", route => {
+      failedMedia.add(new URL(route.request().url()).pathname);
+      return route.fulfill({ status: 404, body: "Local unavailable fixture" });
+    });
     await visit(page);
     assert.equal(reads, 1, "shared hook should perform one mocked metadata read");
-    await decoded(page.locator('[data-video-section="hero"] video'));
-    await page.waitForFunction(() => document.querySelector('[data-video-section="hero"] video')?.currentSrc.includes("/hero"));
+    await page.waitForFunction(() => {
+      const node = document.querySelector('[data-video-section="hero"] video');
+      return node?.currentSrc.includes("/hero") && !node.currentSrc.includes("broken") &&
+        node.readyState >= 2 && node.videoWidth > 0;
+    }, undefined, { timeout: 20000 });
     assert.ok(await page.locator('[data-video-section="hero"] video').evaluate(node => !node.currentSrc.includes("broken")));
     const production = page.locator('[data-video-section="production"]');
     await production.scrollIntoViewIfNeeded();
-    await decoded(production.locator("video"));
+    await page.waitForFunction(() => {
+      const node = document.querySelector('[data-video-section="production"] video');
+      return node?.currentSrc && !node.currentSrc.includes("broken") &&
+        node.readyState >= 2 && node.videoWidth > 0;
+    }, undefined, { timeout: 20000 });
+    assert.ok([...failedMedia].some(path => path.includes("/hero/broken.webm")));
+    assert.ok([...failedMedia].some(path => path.includes("/production/broken.webm")));
     assert.ok(await production.locator("video").evaluate(node => !node.currentSrc.includes("broken")));
     assert.equal(await production.locator("figcaption").innerText().then(text => text.includes("Crushing, screening")), true);
     await context.close();
