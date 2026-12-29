@@ -76,3 +76,20 @@ test("existing content type, status and response body survive hardening", async 
   assert.equal(response.headers.get("retry-after"), "12");
   assert.equal(await response.text(), "private-safe-body");
 });
+
+test("signed uploaded media is restricted to the configured site's signing path", () => {
+  const request = new Request("https://quarry.example/");
+  const configured = "https://studio-fixture.supabase.co";
+  const csp = hardenPublicResponse(request, new Response("ok"), configured).headers.get("content-security-policy");
+  const directives = csp.split("; ");
+  const img = directives.find(d => d.startsWith("img-src "));
+  const media = directives.find(d => d.startsWith("media-src "));
+  const signedPath = configured + "/storage/v1/object/sign/site-media/";
+  assert.equal(img, "img-src 'self' data: blob: " + signedPath);
+  assert.equal(media, "media-src 'self' " + signedPath);
+  for (const invalid of [undefined, "http://studio-fixture.supabase.co", "https://unrelated.example.test", "https://user@studio-fixture.supabase.co"]) {
+    const result = hardenPublicResponse(request, new Response("ok"), invalid).headers.get("content-security-policy").split("; ");
+    assert.equal(result.find(d => d.startsWith("media-src ")), "media-src 'self'");
+    assert.equal(result.find(d => d.startsWith("img-src ")), "img-src 'self' data: blob:");
+  }
+});

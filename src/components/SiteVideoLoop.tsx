@@ -1,5 +1,5 @@
 import { ManagedImage } from "@/components/ManagedImage";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SiteVideo } from "@/data/official-video";
 import { useManagedVideo } from "@/lib/media-management";
 
@@ -25,6 +25,8 @@ export function SiteVideoLoop({
   const stage = useRef<HTMLElement>(null);
   const player = useRef<HTMLVideoElement>(null);
   const failedSources = useRef(0);
+  const failureReported = useRef(false);
+  const unavailable = useRef(onUnavailable);
   const [visible, setVisible] = useState(false);
   const [pageVisible, setPageVisible] = useState(true);
   const [motionAllowed, setMotionAllowed] = useState(false);
@@ -35,10 +37,12 @@ export function SiteVideoLoop({
   const en = language === "en";
   useEffect(() => {
     failedSources.current = 0;
+    failureReported.current = false;
     setReady(false);
     setFailed(false);
     setActuallyPlaying(false);
   }, [video.src]);
+  useEffect(() => { unavailable.current = onUnavailable; }, [onUnavailable]);
   useEffect(() => {
     const node = stage.current;
     if (!node) return;
@@ -91,12 +95,31 @@ export function SiteVideoLoop({
     return () => onCoverChange?.(false);
   }, [covered, onCoverChange]);
   const title = en ? video.en : video.ar;
-  function fail() {
+  const fail = useCallback(() => {
+    if (failureReported.current) return;
+    failureReported.current = true;
     setFailed(true);
     setReady(false);
     setActuallyPlaying(false);
-    onUnavailable?.();
-  }
+    unavailable.current?.();
+  }, []);
+  useEffect(() => {
+    if (!requested || !shouldPlay || ready || failed) return;
+    let noSourceSamples = 0;
+    // A WebKit media element can settle at NETWORK_NO_SOURCE without
+    // dispatching either the source or element error event. Wait for a
+    // sustained state so native source negotiation is not cut short.
+    const timer = window.setInterval(() => {
+      const node = player.current;
+      if (!node) return;
+      noSourceSamples =
+        node.error || node.networkState === HTMLMediaElement.NETWORK_NO_SOURCE
+          ? noSourceSamples + 1
+          : 0;
+      if (noSourceSamples >= 3) fail();
+    }, 300);
+    return () => window.clearInterval(timer);
+  }, [requested, shouldPlay, ready, failed, video.src, video.webm, fail]);
   function sourceError() {
     failedSources.current += 1;
     if (failedSources.current >= (video.webm ? 2 : 1)) fail();

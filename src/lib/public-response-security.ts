@@ -8,12 +8,28 @@
  * - Google Fonts uses fonts.googleapis.com + fonts.gstatic.com.
  * - The optional map iframe is hosted by maps.google.com / www.google.com.
  * - Browser-side Supabase, when used, connects only to *.supabase.co.
+ * - Signed gallery image/video sources are restricted to the configured
+ *   HTTPS Supabase project's site-media signing path (not arbitrary hosts).
  * - Lovable preview/editor telemetry may use *.lovable.dev / *.lovable.app.
  *
  * Production HTTPS deliberately omits 'unsafe-eval'. Local HTTP development
  * permits it plus broad dev websocket/connect origins for Vite HMR only.
  */
-function contentSecurityPolicy(request: Request): string {
+/** CSP source for authenticated/signed media. Trust configuration only,
+ * never request headers or user-provided URLs. */
+function signedSiteMediaSource(configuredUrl?: string): string {
+  if (!configuredUrl) return "";
+  try {
+    const url = new URL(configuredUrl);
+    if (url.protocol !== "https:" || url.port || url.username || url.password ||
+        !/^[a-z0-9-]+\.supabase\.co$/.test(url.hostname)) return "";
+    return " " + url.origin + "/storage/v1/object/sign/site-media/";
+  } catch {
+    return "";
+  }
+}
+
+function contentSecurityPolicy(request: Request, configuredMediaUrl?: string): string {
   const url = new URL(request.url);
   const isProductionHttps = url.protocol === "https:";
 
@@ -25,6 +41,7 @@ function contentSecurityPolicy(request: Request): string {
     ? "'self' https://*.supabase.co wss://*.supabase.co https://*.lovable.dev https://*.lovable.app wss://*.lovable.dev wss://*.lovable.app"
     : "'self' http: https: ws: wss:";
 
+  const siteMedia = signedSiteMediaSource(configuredMediaUrl);
   const directives = [
     "default-src 'self'",
     "base-uri 'self'",
@@ -35,11 +52,11 @@ function contentSecurityPolicy(request: Request): string {
     "script-src-attr 'none'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
-    "img-src 'self' data: blob:",
+    `img-src 'self' data: blob:${siteMedia}`,
     "frame-src 'self' https://maps.google.com https://www.google.com",
     `connect-src ${connectSrc}`,
     "worker-src 'self' blob:",
-    "media-src 'self'",
+    `media-src 'self'${siteMedia}`,
     "manifest-src 'self'",
   ];
 
@@ -47,7 +64,7 @@ function contentSecurityPolicy(request: Request): string {
   return directives.join("; ");
 }
 
-export function hardenPublicResponse(request: Request, response: Response): Response {
+export function hardenPublicResponse(request: Request, response: Response, configuredMediaUrl?: string): Response {
   const headers = new Headers(response.headers);
 
   headers.set("X-Content-Type-Options", "nosniff");
@@ -55,7 +72,7 @@ export function hardenPublicResponse(request: Request, response: Response): Resp
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
   headers.set("Cross-Origin-Opener-Policy", "same-origin");
-  headers.set("Content-Security-Policy", contentSecurityPolicy(request));
+  headers.set("Content-Security-Policy", contentSecurityPolicy(request, configuredMediaUrl));
 
   // Do not let temporary Lovable preview/published hostnames become the search
   // canonical before the company approves its final public domain. A future

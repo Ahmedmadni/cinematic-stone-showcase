@@ -47,16 +47,17 @@ function isH3SwallowedErrorBody(body: string): boolean {
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    const mediaUrl = process.env["SUPABASE_URL"] || process.env["VITE_SUPABASE_URL"] || import.meta.env["VITE_SUPABASE_URL"];
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return hardenPublicResponse(request, await normalizeCatastrophicSsrResponse(response));
+      return hardenPublicResponse(request, await normalizeCatastrophicSsrResponse(response), mediaUrl);
     } catch (error) {
       console.error(error);
       return hardenPublicResponse(request, new Response(renderErrorPage(), {
         status: 500,
         headers: { "content-type": "text/html; charset=utf-8" },
-      }));
+      }), mediaUrl);
     }
   },
 };

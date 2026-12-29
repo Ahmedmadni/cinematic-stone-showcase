@@ -1,7 +1,7 @@
 /** Real decoding, request boundaries, visibility, failure and explicit tour QA. */
 import assert from "node:assert/strict";
 import { mediaContext, mediaCors } from "./site-media-fixture.mjs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 const engine = process.env.CROSS_BROWSER_ENGINE ?? "chromium";
@@ -131,9 +131,69 @@ try {
     await context.close();
   });
 
+  if (engine === "chromium") {
+    await check("configured signed upload video and poster actually load under CSP (local fixtures)", async () => {
+      const { context, page } = await fresh();
+      const videoBytes = await readFile(new URL("../src/assets/official/video/production.webm", import.meta.url));
+      const posterBytes = await readFile(new URL("../src/assets/official/video/production-poster.webp", import.meta.url));
+      const posterPath = "production/qa-upload-poster.webp";
+      const videoPath = "production/qa-upload.webm";
+      const received = { video: 0, poster: 0 };
+      await page.unroute("**/rest/v1/site_media**");
+      await page.route("**/rest/v1/site_media**", route => route.fulfill({
+        status: route.request().method() === "OPTIONS" ? 204 : 200,
+        contentType: "application/json",
+        headers: mediaCors(route),
+        body: route.request().method() === "OPTIONS" ? "" : JSON.stringify([{
+          id: "qa-upload-valid", section: "production", kind: "video",
+          storage_path: videoPath, poster_path: posterPath,
+          title_en: "QA fixture only", title_ar: "اختبار محلي",
+          sort_order: 0, created_at: "2026-10-08T00:00:00Z",
+        }]),
+      }));
+      await page.route("**/storage/v1/object/sign/site-media**", async route => {
+        if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: mediaCors(route), body: "" });
+        const { paths } = route.request().postDataJSON();
+        return route.fulfill({ status: 200, contentType: "application/json", headers: mediaCors(route),
+          body: JSON.stringify(paths.map(path => ({ path, signedURL: "/object/sign/site-media/" + path + "?token=qa", error: null }))) });
+      });
+      await page.route("**/storage/v1/object/sign/site-media/production/qa-upload-poster.webp*", route => {
+        received.poster++;
+        return route.fulfill({ status: 200, contentType: "image/webp", headers: mediaCors(route), body: posterBytes });
+      });
+      await page.route("**/storage/v1/object/sign/site-media/production/qa-upload.webm*", route => {
+        received.video++;
+        const range = route.request().headers().range?.match(/^bytes=(\d+)-(\d*)$/);
+        const headers = { ...mediaCors(route), "accept-ranges": "bytes" };
+        if (range) {
+          const start = Number(range[1]);
+          const end = Math.min(range[2] ? Number(range[2]) : videoBytes.length - 1, videoBytes.length - 1);
+          return route.fulfill({ status: 206, contentType: "video/webm",
+            headers: { ...headers, "content-range": `bytes ${start}-${end}/${videoBytes.length}` },
+            body: videoBytes.subarray(start, end + 1) });
+        }
+        return route.fulfill({ status: 200, contentType: "video/webm", headers, body: videoBytes });
+      });
+      await visit(page);
+      const production = page.locator('[data-video-section="production"]');
+      await production.scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => {
+        const node = document.querySelector('[data-video-section="production"] video');
+        return node?.currentSrc.includes("qa-upload.webm") && node.readyState >= 2 && node.videoWidth > 0;
+      }, undefined, { timeout: 20000 });
+      await page.waitForFunction(() => {
+        const node = document.querySelector('[data-video-section="production"] img');
+        return node?.currentSrc.includes("qa-upload-poster.webp") && node.complete && node.naturalWidth > 0;
+      });
+      assert.ok(received.video > 0 && received.poster > 0, "Both local mock signed media requests must reach the browser");
+      await context.close();
+    });
+  }
+
   await check("private admin uploads retain priority and failed uploads use verified fallback", async () => {
     const { context, page } = await fresh();
     let reads = 0;
+    const failedMedia = new Set();
     await page.unroute("**/rest/v1/site_media**");
     await page.route("**/rest/v1/site_media**", route => {
       if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: mediaCors(route), body: "" });
@@ -146,14 +206,27 @@ try {
       const { paths } = route.request().postDataJSON();
       return route.fulfill({ status: 200, contentType: "application/json", headers: mediaCors(route), body: JSON.stringify(paths.map(path => ({ path, signedURL: "/object/sign/site-media/" + path + "?token=qa", error: null }))) });
     });
+    await page.route("**/storage/v1/object/sign/site-media/**/broken.webm*", route => {
+      failedMedia.add(new URL(route.request().url()).pathname);
+      return route.fulfill({ status: 404, body: "Local unavailable fixture" });
+    });
     await visit(page);
     assert.equal(reads, 1, "shared hook should perform one mocked metadata read");
-    await decoded(page.locator('[data-video-section="hero"] video'));
-    await page.waitForFunction(() => document.querySelector('[data-video-section="hero"] video')?.currentSrc.includes("/hero"));
+    await page.waitForFunction(() => {
+      const node = document.querySelector('[data-video-section="hero"] video');
+      return node?.currentSrc.includes("/hero") && !node.currentSrc.includes("broken") &&
+        node.readyState >= 2 && node.videoWidth > 0;
+    }, undefined, { timeout: 20000 });
     assert.ok(await page.locator('[data-video-section="hero"] video').evaluate(node => !node.currentSrc.includes("broken")));
     const production = page.locator('[data-video-section="production"]');
     await production.scrollIntoViewIfNeeded();
-    await decoded(production.locator("video"));
+    await page.waitForFunction(() => {
+      const node = document.querySelector('[data-video-section="production"] video');
+      return node?.currentSrc && !node.currentSrc.includes("broken") &&
+        node.readyState >= 2 && node.videoWidth > 0;
+    }, undefined, { timeout: 20000 });
+    assert.ok([...failedMedia].some(path => path.includes("/hero/broken.webm")));
+    assert.ok([...failedMedia].some(path => path.includes("/production/broken.webm")));
     assert.ok(await production.locator("video").evaluate(node => !node.currentSrc.includes("broken")));
     assert.equal(await production.locator("figcaption").innerText().then(text => text.includes("Crushing, screening")), true);
     await context.close();
