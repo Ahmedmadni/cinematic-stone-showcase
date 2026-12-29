@@ -68,7 +68,7 @@ export const Route = createFileRoute("/")({
         content:
           "A bilingual investment presentation of Al Somman quarry, its production lines, equipment and facilities. Current permit status remains subject to document verification.",
       },
-      { property: "og:url", content: "/" },
+      { property: "og:url", content: "https://cinematic-stone-showcase.lovable.app" },
       { property: "og:type", content: "website" },
       { property: "og:image", content: officialMedia.hero[0].image },
       { property: "og:image:alt", content: officialMedia.hero[0].en },
@@ -84,7 +84,7 @@ export const Route = createFileRoute("/")({
       { name: "twitter:image", content: officialMedia.hero[0].image },
       { name: "twitter:image:alt", content: officialMedia.hero[0].en },
     ],
-    links: [{ rel: "canonical", href: "/" }],
+    links: [{ rel: "canonical", href: "https://cinematic-stone-showcase.lovable.app" }],
     scripts: [
       {
         type: "application/ld+json",
