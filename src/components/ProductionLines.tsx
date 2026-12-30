@@ -67,6 +67,7 @@ export function ProductionLines() {
                   : "مخزون البحص أسفل سيور الإنتاج"
               }
               loading="lazy"
+              decoding="async"
               width={product.width}
               height={product.height}
             />
