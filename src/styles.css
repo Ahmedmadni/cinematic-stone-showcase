@@ -308,7 +308,9 @@ figcaption small { color: var(--primary); margin-right: 8px; font-size: 11px; }
   .site-header { height: 78px; }
   .brand-logo { width: 52px; height: 58px; }
   .brand-project { font-size: 12px; }
-  .header-contact { font-size: 0; gap: 0; border: 1px solid var(--line-soft); width: 39px; height: 39px; justify-content: center; padding: 0; }
+  .header-contact { position: relative; font-size: 0; gap: 0; border: 1px solid var(--line-soft); width: 39px; height: 39px; justify-content: center; padding: 0; }
+  /* Expand the contact hit area without changing its visible size or layout. */
+  .header-contact::after { content: ""; position: absolute; width: 44px; height: 44px; left: 50%; top: 50%; transform: translate(-50%, -50%); }
   .header-contact svg { width: 17px; }
   .hero { min-height: min(760px, 93svh); padding: 110px 24px 100px; align-items: center; }
   .hero-photo-label { margin-bottom: 22px; }
