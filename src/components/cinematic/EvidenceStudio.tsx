@@ -72,7 +72,7 @@ export function EvidenceStudio() {
           </div>
           <div className="evidence-studio__stage">
             {view === "certificates" && (
-              <div key="certificates" className="evidence-studio__panel" aria-label={t("بيانات شهادات أنظمة الإدارة")}>
+              <div key="certificates" className="evidence-studio__panel" role="region" aria-label={t("بيانات شهادات أنظمة الإدارة")}>
                 <div className="evidence-studio__overline"><span className="latin" dir="ltr">MANAGEMENT SYSTEMS</span><span>{t("ملخص بيانات الشهادات")}</span></div>
                 <div className="evidence-studio__cert-controls" role="group" aria-label={t("اختر شهادة ISO")}>
                   {isoEvidence.map((entry, index) => {
